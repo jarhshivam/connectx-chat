@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ConnectX</string>
+    <string name="title_activity_main">ConnectX</string>
+    <string name="package_name">com.connectx.chat</string>
+    <string name="custom_url_scheme">com.connectx.chat</string>
+</resources>
