@@ -1,0 +1,28 @@
+plugins = []
+headers = []
+redirects = []
+
+[functions]
+
+[functions."*"]
+
+[build]
+publish = "C:\\Users\\SHIVAM YADAV\\.gemini\\antigravity\\scratch\\ConnectX\\admin-panel\\dist"
+publishOrigin = "ui"
+commandOrigin = "ui"
+base = "C:\\Users\\SHIVAM YADAV\\.gemini\\antigravity\\scratch\\ConnectX\\admin-panel"
+command = "npm run build"
+
+[build.environment]
+
+[build.processing]
+
+[build.processing.css]
+
+[build.processing.html]
+
+[build.processing.images]
+
+[build.processing.js]
+
+[build.services]

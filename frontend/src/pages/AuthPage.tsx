@@ -1,70 +1,138 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, Mail, Server, User as UserIcon, Sparkles, Wifi } from 'lucide-react';
+import { BookOpen, Eye, EyeOff, Lock, Mail, User as UserIcon, Sparkles } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { UserManualModal } from '../components/UserManualModal';
 import { useAuth } from '../context/AuthContext';
-import { api, formatApiError, getApiBaseUrl, setApiBaseUrl, testServerConnection } from '../lib/api';
+import { formatApiError, supabase } from '../lib/supabase';
 
-type Mode = 'login' | 'register' | 'forgot' | 'reset';
+type Mode = 'login' | 'register' | 'forgot';
 
 export const AuthPage: React.FC = () => {
-  const { login, register } = useAuth();
+  const { login, register, emailConfirmedNotice, clearEmailConfirmedNotice } = useAuth();
   const [mode, setMode] = useState<Mode>('login');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => localStorage.getItem('connectx_last_email') || '');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
-  const [resetToken, setResetToken] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  const [showServerModal, setShowServerModal] = useState(false);
-  const [serverUrl, setServerUrl] = useState(getApiBaseUrl());
-  const [connStatus, setConnStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [needsConfirmEmail, setNeedsConfirmEmail] = useState(false);
+  const [showManual, setShowManual] = useState(() => !localStorage.getItem('connectx_welcome_seen'));
+
+  const closeManual = () => {
+    localStorage.setItem('connectx_welcome_seen', 'true');
+    setShowManual(false);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setInfo('');
+    setNeedsConfirmEmail(false);
     setLoading(true);
     try {
+      const cleanId = email.trim();
       if (mode === 'login') {
-        await login(email, password);
+        localStorage.setItem('connectx_last_email', cleanId);
+        await login(cleanId, password);
       } else if (mode === 'register') {
-        await register({ email, username, password, display_name: displayName || username });
-      } else if (mode === 'forgot') {
-        const res = await api.post('/api/auth/forgot-password', { email });
-        setInfo(res.data.message);
-        if (res.data.dev_reset_token) {
-          setResetToken(res.data.dev_reset_token);
-          setMode('reset');
+        const res = await register({
+          email: cleanId,
+          username: username.trim(),
+          password,
+          display_name: displayName.trim() || username.trim(),
+        });
+        localStorage.setItem('connectx_last_email', cleanId);
+        if (res.needsEmailConfirm) {
+          setInfo('Account created! Please check your email to confirm, then sign in.');
+          setMode('login');
         }
-      } else if (mode === 'reset') {
-        await api.post('/api/auth/reset-password', { token: resetToken, new_password: password });
-        setInfo('Password updated! You can now sign in.');
-        setMode('login');
+      } else if (mode === 'forgot') {
+        if (!cleanId.includes('@')) {
+          throw new Error('Please enter your registered email address to reset password.');
+        }
+        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanId.toLowerCase());
+        if (resetErr) throw resetErr;
+        setInfo('Password reset link sent to your email.');
       }
     } catch (err: any) {
-      setError(formatApiError(err, 'Something went wrong. Check your connection.'));
+      const msg = formatApiError(err, 'Authentication failed.');
+      setError(msg);
+      if (msg.toLowerCase().includes('not confirmed')) {
+        setNeedsConfirmEmail(true);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendConfirm = async () => {
+    if (!email.includes('@')) {
+      setError('Enter your email address above to resend confirmation.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { error: resendErr } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim().toLowerCase(),
+      });
+      if (resendErr) throw resendErr;
+      setError('');
+      setNeedsConfirmEmail(false);
+      setInfo('Confirmation link re-sent! Check your inbox or spam folder.');
+    } catch (err: any) {
+      setError(formatApiError(err, 'Could not resend confirmation email.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleMagicLinkLogin = async () => {
+    const cleanId = email.trim().toLowerCase();
+    if (!cleanId.includes('@')) {
+      setError('Enter your Gmail / email address above to receive a One-Tap Login Link.');
+      return;
+    }
+    setError('');
+    setInfo('');
+    setLoading(true);
+    try {
+      const { error: otpErr } = await supabase.auth.signInWithOtp({
+        email: cleanId,
+      });
+      if (otpErr) throw otpErr;
+      setInfo('One-Tap Login Link sent to your email! Open Gmail/email and tap the link to sign in.');
+    } catch (err: any) {
+      setError(formatApiError(err, 'Could not send login link.'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-full flex flex-col justify-center px-5 py-8 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 safe-top safe-bottom">
+    <div className="min-h-full flex flex-col justify-center px-5 py-8 bg-[#f4f7f9] dark:bg-obsidian-950 bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.18),transparent_60%)] text-zinc-900 dark:text-zinc-100 safe-top safe-bottom">
       <div className="mx-auto w-full max-w-md">
         <div className="flex flex-col items-center text-center mb-7">
-          <BrandLogo size={64} className="shadow-xl shadow-brand-500/20 rounded-2xl" />
+          <BrandLogo size={68} className="shadow-glow rounded-2xl" />
           <h1 className="mt-4 text-3xl font-extrabold tracking-tight bg-gradient-to-r from-brand-500 to-accent-400 bg-clip-text text-transparent">
             ConnectX
           </h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
             Connect Instantly. Chat Freely.
           </p>
+          <button
+            type="button"
+            onClick={() => setShowManual(true)}
+            className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-brand-500/10 border border-brand-500/25 text-brand-600 dark:text-brand-400 text-xs font-semibold hover:bg-brand-500/15 transition"
+          >
+            <BookOpen className="w-3.5 h-3.5" /> Welcome &amp; User Manual (All Features)
+          </button>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 shadow-xl">
+        <div className="bg-white/90 dark:bg-obsidian-900/90 backdrop-blur-2xl border border-zinc-200/80 dark:border-white/10 rounded-[28px] p-6 shadow-2xl">
           <div className="flex gap-2 p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-800/80 mb-5">
             <button
               type="button"
@@ -96,9 +164,30 @@ export const AuthPage: React.FC = () => {
             </button>
           </div>
 
+          {emailConfirmedNotice && (
+            <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-600 dark:text-emerald-400 text-xs font-semibold flex items-center justify-between gap-2">
+              <span>{emailConfirmedNotice}</span>
+              <button
+                type="button"
+                onClick={clearEmailConfirmedNotice}
+                className="text-[11px] underline shrink-0"
+              >
+                OK
+              </button>
+            </div>
+          )}
           {error && (
-            <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-500 text-xs font-medium">
-              {error}
+            <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-500 text-xs font-medium space-y-2">
+              <p>{error}</p>
+              {needsConfirmEmail && (
+                <button
+                  type="button"
+                  onClick={handleResendConfirm}
+                  className="px-3 py-1 rounded-xl bg-rose-500 text-white text-[11px] font-semibold"
+                >
+                  Resend Confirmation Email
+                </button>
+              )}
             </div>
           )}
           {info && (
@@ -132,7 +221,7 @@ export const AuthPage: React.FC = () => {
                       type="text"
                       required
                       value={username}
-                      onChange={(e) => setUsername(e.target.value)}
+                      onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
                       placeholder="alex_morgan"
                       className="w-full pl-10 pr-4 py-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800/70 border border-transparent focus:border-brand-500 outline-none text-sm"
                     />
@@ -141,42 +230,30 @@ export const AuthPage: React.FC = () => {
               </>
             )}
 
-            {mode !== 'reset' && (
-              <div>
-                <label className="block text-xs font-medium text-zinc-500 mb-1">Email</label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3.5" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800/70 border border-transparent focus:border-brand-500 outline-none text-sm"
-                  />
-                </div>
-              </div>
-            )}
-
-            {mode === 'reset' && (
-              <div>
-                <label className="block text-xs font-medium text-zinc-500 mb-1">Reset Token</label>
+            <div>
+              <label className="block text-xs font-medium text-zinc-500 mb-1">
+                {mode === 'login' ? 'Email or Username' : 'Email'}
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3.5" />
                 <input
-                  type="text"
+                  type={mode === 'login' ? 'text' : 'email'}
                   required
-                  value={resetToken}
-                  onChange={(e) => setResetToken(e.target.value)}
-                  placeholder="Paste reset token"
-                  className="w-full px-4 py-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800/70 border border-transparent focus:border-brand-500 outline-none text-sm"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete={mode === 'login' ? 'username' : 'email'}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={mode === 'login' ? 'you@example.com or @username' : 'you@example.com'}
+                  className="w-full pl-10 pr-4 py-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800/70 border border-transparent focus:border-brand-500 outline-none text-sm"
                 />
               </div>
-            )}
+            </div>
 
             {mode !== 'forgot' && (
               <div>
-                <label className="block text-xs font-medium text-zinc-500 mb-1">
-                  {mode === 'reset' ? 'New Password' : 'Password'}
-                </label>
+                <label className="block text-xs font-medium text-zinc-500 mb-1">Password</label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-3.5" />
                   <input
@@ -210,89 +287,41 @@ export const AuthPage: React.FC = () => {
                 ? 'Sign In'
                 : mode === 'register'
                 ? 'Create ConnectX Account'
-                : mode === 'forgot'
-                ? 'Send Reset Code'
-                : 'Reset Password'}
+                : 'Send Reset Email'}
             </button>
           </form>
 
           <div className="mt-4 flex items-center justify-between text-xs text-zinc-500">
             {mode === 'login' ? (
-              <button type="button" onClick={() => setMode('forgot')} className="hover:text-brand-500">
-                Forgot password?
-              </button>
+              <div className="flex items-center gap-3">
+                <button type="button" onClick={() => setMode('forgot')} className="hover:text-brand-500">
+                  Forgot password?
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMagicLinkLogin}
+                  className="text-brand-500 font-semibold hover:underline"
+                >
+                  Email Login Link
+                </button>
+              </div>
             ) : (
               <button type="button" onClick={() => setMode('login')} className="hover:text-brand-500">
                 Back to Sign In
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setShowServerModal(true)}
-              className="inline-flex items-center gap-1 hover:text-brand-500"
-            >
-              <Server className="w-3.5 h-3.5" />
-              Server
-            </button>
+            <span className="text-[11px] text-emerald-500 font-medium">Cloud Connected</span>
           </div>
         </div>
       </div>
-
-      {showServerModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-5">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 w-full max-w-sm">
-            <h3 className="font-bold text-base">Backend Server URL</h3>
-            <p className="text-xs text-zinc-500 mt-1">
-              Point the app to your HTTPS FastAPI server (e.g. https://your-app.up.railway.app).
-            </p>
-            <input
-              type="url"
-              value={serverUrl}
-              onChange={(e) => {
-                setServerUrl(e.target.value);
-                setConnStatus(null);
-              }}
-              placeholder="http://10.138.65.150:8000"
-              className="mt-3 w-full px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm outline-none"
-            />
-            {connStatus && (
-              <p className={`mt-2 text-xs font-medium ${connStatus.ok ? 'text-emerald-500' : 'text-rose-500'}`}>
-                {connStatus.message}
-              </p>
-            )}
-            <div className="mt-4 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  setConnStatus({ ok: true, message: 'Testing...' });
-                  setConnStatus(await testServerConnection(serverUrl));
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs font-medium"
-              >
-                <Wifi className="w-3.5 h-3.5" /> Test
-              </button>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowServerModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-500"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setApiBaseUrl(serverUrl);
-                    setShowServerModal(false);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold"
-                >
-                  Save
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {showManual && (
+        <UserManualModal
+          onClose={closeManual}
+          onSelectAuthMode={(m) => {
+            setMode(m);
+            setError('');
+          }}
+        />
       )}
     </div>
   );

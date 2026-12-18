@@ -14,9 +14,9 @@ export const BrandLogo: React.FC<{ size?: number; className?: string }> = ({
   >
     <defs>
       <linearGradient id="cxGrad" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#6366F1" />
-        <stop offset="55%" stopColor="#4F46E5" />
-        <stop offset="100%" stopColor="#06B6D4" />
+        <stop offset="0%" stopColor="#10B981" />
+        <stop offset="55%" stopColor="#059669" />
+        <stop offset="100%" stopColor="#0EA5E9" />
       </linearGradient>
     </defs>
     <rect x="4" y="4" width="56" height="56" rx="18" fill="url(#cxGrad)" />
@@ -27,7 +27,7 @@ export const BrandLogo: React.FC<{ size?: number; className?: string }> = ({
     />
     <path
       d="M27.5 24.5L36.5 33.5M36.5 24.5L27.5 33.5"
-      stroke="#4F46E5"
+      stroke="#059669"
       strokeWidth="3.2"
       strokeLinecap="round"
     />

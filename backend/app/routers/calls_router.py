@@ -15,17 +15,22 @@ settings = get_settings()
 @router.get("/ice-config")
 def get_ice_config(current_user: User = Depends(get_current_user)):
     ice_servers = [{"urls": [s.strip() for s in settings.STUN_SERVERS.split(",") if s.strip()]}]
-    has_turn = bool(settings.TURN_SERVER_URL.strip())
+    has_turn = bool(
+        settings.TURN_SERVER_URL.strip()
+        and settings.TURN_USERNAME.strip()
+        and settings.TURN_CREDENTIAL.strip()
+    )
     if has_turn:
         ice_servers.append(
             {
-                "urls": [settings.TURN_SERVER_URL.strip()],
-                "username": settings.TURN_USERNAME,
-                "credential": settings.TURN_CREDENTIAL,
+                "urls": [u.strip() for u in settings.TURN_SERVER_URL.split(",") if u.strip()],
+                "username": settings.TURN_USERNAME.strip(),
+                "credential": settings.TURN_CREDENTIAL.strip(),
             }
         )
     return {
         "iceServers": ice_servers,
+        "iceTransportPolicy": "all",
         "hasTurnServer": has_turn,
         "turnNotice": None
         if has_turn

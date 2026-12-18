@@ -1,5 +1,4 @@
 import React from 'react';
-import { resolveMediaUrl } from '../lib/api';
 
 interface AvatarProps {
   name: string;
@@ -27,7 +26,7 @@ export const Avatar: React.FC<AvatarProps> = ({ name, src, online, size = 'md' }
     <div className={`relative inline-flex shrink-0 ${SIZE_MAP[size]}`}>
       {src ? (
         <img
-          src={resolveMediaUrl(src)}
+          src={src}
           alt={name}
           className="w-full h-full rounded-full object-cover ring-2 ring-white/10"
         />

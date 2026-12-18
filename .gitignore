@@ -11,6 +11,12 @@ backend/uploads/*
 frontend/node_modules/
 frontend/dist/
 frontend/.env
+frontend/tsconfig.tsbuildinfo
+
+# Admin Panel / Node
+admin-panel/node_modules/
+admin-panel/dist/
+admin-panel/.env
 
 # Android build outputs
 frontend/android/app/build/
